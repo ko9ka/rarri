@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Монитор статусов</title>
+
+  <style>
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', sans-serif;
+      background: linear-gradient(135deg, #ffc0cb, #ffd6e7, #ffe4ec, #fff0f5);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .container {
+      width: 420px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .card {
+      background: #fff;
+      border-radius: 20px;
+      padding: 20px;
+      box-shadow: 0 12px 30px rgba(255, 105, 180, 0.2);
+    }
+
+    h2 {
+      color: #ff4d88;
+      margin-bottom: 10px;
+    }
+
+    input {
+      width: 100%;
+      padding: 10px;
+      border-radius: 12px;
+      border: 1px solid #ffc2d1;
+      margin-top: 8px;
+    }
+
+    button {
+      margin-top: 10px;
+      padding: 10px;
+      border-radius: 12px;
+      border: none;
+      cursor: pointer;
+      font-weight: bold;
+      color: white;
+    }
+
+    .pink { background: #ff6fa5; }
+    .soft { background: #ff9ecb; }
+    .purple { background: #c77dff; }
+    .peach { background: #ffb3c6; }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .group-item {
+      display: flex;
+      justify-content: space-between;
+      border-bottom: 1px solid #ffe0ea;
+      padding: 6px 0;
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+
+  <div class="card">
+    <h2>💗 Мой профиль</h2>
+
+    <p><b id="username">Не задано</b></p>
+    <p>Статус: <b id="status">—</b></p>
+
+    <input id="nameInput" placeholder="Имя и фамилия 💗" />
+    <button class="pink" onclick="saveName()">Сохранить имя</button>
+
+    <input id="statusInput" placeholder="Свой статус 💭" />
+    <button class="soft" onclick="saveCustomStatus()">Сохранить статус</button>
+
+    <div class="btn-row">
+      <button class="pink" onclick="setStatus('📖 Учусь')">📖 Учусь</button>
+      <button class="soft" onclick="setStatus('🧋 Отдыхаю')">🧋 Чиллю</button>
+      <button class="purple" onclick="setStatus('🎧 В игре')">🎧 В игре</button>
+      <button class="peach" onclick="setStatus('🛋️ Дома')">🛋️ Дома</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>👥 Группа</h2>
+    <div id="group"></div>
+  </div>
+
+</div>
+
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm';
+
+const supabaseUrl = 'https://ynrfmocfjwiltnavnmdm.supabase.co';
+const supabaseKey = 'ТВОЙ_ANON_KEY';
+const supabase = createClient(supabaseUrl, supabaseKey);
+
+// создаем или получаем ID пользователя
+let myId = localStorage.getItem('myId');
+
+if (!myId) {
+  myId = crypto.randomUUID();
+  localStorage.setItem('myId', myId);
+
+  await supabase.from('profiles').insert([
+    { id: myId, username: 'Новый пользователь', status: '—' }
+  ]);
+}
+
+// элементы
+const usernameEl = document.getElementById('username');
+const statusEl = document.getElementById('status');
+const groupEl = document.getElementById('group');
+
+// загрузка профиля
+async function loadProfile() {
+  const { data } = await supabase
+    .from('profiles')
+    .select('*')
+    .eq('id', myId)
+    .single();
+
+  if (data) {
+    usernameEl.textContent = data.username;
+    statusEl.textContent = data.status;
+  }
+}
+
+// загрузка группы
+async function loadGroup() {
+  const { data } = await supabase
+    .from('profiles')
+    .select('*');
+
+  groupEl.innerHTML = '';
+
+  data.forEach(user => {
+    const div = document.createElement('div');
+    div.className = 'group-item';
+    div.innerHTML = `<span>💗 ${user.username}</span><span>${user.status}</span>`;
+    groupEl.appendChild(div);
+  });
+}
+
+// сохранить имя
+window.saveName = async function() {
+  const name = document.getElementById('nameInput').value;
+  if (!name) return;
+
+  await supabase
+    .from('profiles')
+    .update({ username: name })
+    .eq('id', myId);
+
+  loadProfile();
+  loadGroup();
+}
+
+// кнопочный статус
+window.setStatus = async function(status) {
+  await supabase
+    .from('profiles')
+    .update({ status })
+    .eq('id', myId);
+
+  loadProfile();
+  loadGroup();
+}
+
+// свой статус
+window.saveCustomStatus = async function() {
+  const status = document.getElementById('statusInput').value;
+  if (!status) return;
+
+  await supabase
+    .from('profiles')
+    .update({ status })
+    .eq('id', myId);
+
+  loadProfile();
+  loadGroup();
+}
+
+// realtime
+supabase
+  .channel('room')
+  .on('postgres_changes', {
+    event: '*',
+    schema: 'public',
+    table: 'profiles'
+  }, () => {
+    loadGroup();
+    loadProfile();
+  })
+  .subscribe();
+
+loadProfile();
+loadGroup();
+
+</script>
+
+</body>
+</html>
